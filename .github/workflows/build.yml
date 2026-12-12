@@ -6,6 +6,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout fork
         uses: actions/checkout@v4
@@ -25,31 +28,45 @@ jobs:
 
       - name: Install package sources into SDK
         run: |
+          set -euo pipefail
           cd sdk
-          cp -r $GITHUB_WORKSPACE/amneziawg-tools package/
-          cp -r $GITHUB_WORKSPACE/kmod-amneziawg package/
-          cp -r $GITHUB_WORKSPACE/luci-proto-amneziawg package/
+          cp -r "$GITHUB_WORKSPACE/amneziawg-tools" package/
+          cp -r "$GITHUB_WORKSPACE/kmod-amneziawg" package/
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          echo 'CONFIG_PACKAGE_kmod-amneziawg=m' >> .config
-          echo 'CONFIG_PACKAGE_amneziawg-tools=m' >> .config
+          ./scripts/feeds install kmod-wireguard wireguard-tools
+          printf '%s\n' \
+            'CONFIG_PACKAGE_kmod-amneziawg=m' \
+            'CONFIG_PACKAGE_amneziawg-tools=m' \
+            'CONFIG_PACKAGE_kmod-wireguard=m' \
+            'CONFIG_PACKAGE_wireguard-tools=m' >> .config
           make defconfig
+          grep -E 'CONFIG_PACKAGE_(kmod-amneziawg|amneziawg-tools)=' .config
 
       - name: Build
         run: |
+          set -euo pipefail
           cd sdk
-          make -j$(nproc) package/kmod-amneziawg/compile package/amneziawg-tools/compile 2>&1 | tail -n 200
+          make -j"$(nproc)" V=s package/kmod-amneziawg/compile package/amneziawg-tools/compile > ../build.log 2>&1 || {
+            echo "::error::Сборка упала, см. build.log";
+            tail -n 120 ../build.log;
+            exit 1;
+          }
 
       - name: Collect artifacts
         run: |
+          set -euo pipefail
           mkdir -p out
-          find sdk/bin -name '*.apk' -o -name '*.ipk' | xargs -r -I{} cp {} out/
-          find sdk/bin -name '*.ko' | xargs -r -I{} cp {} out/
+          find sdk/bin -name '*amnezia*' \( -name '*.apk' -o -name '*.ipk' -o -name '*.ko' \) -exec cp {} out/ \;
+          find sdk/bin -path '*mt7621*' -name 'kmod-wireguard*' -exec cp {} out/ \; || true
           ls -l out
 
       - name: Upload artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: amneziawg-mt7621
-          path: out/*
-          if-no-files-found: error
+          path: |
+            out/*
+            build.log
+          if-no-files-found: warn
