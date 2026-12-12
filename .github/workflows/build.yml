@@ -46,7 +46,7 @@ jobs:
           ls build_dir 2>/dev/null || true
           find build_dir -maxdepth 4 -type d -name 'linux-*' 2>/dev/null || true
           echo "--- готовлю ядро с подробным логом ---"
-          make -j"$(nproc)" target/linux/prepare V=s > ../prepare.log 2>&1
+          make -j"$(nproc)" package/kernel/linux/prepare V=s > ../prepare.log 2>&1
           echo "prepare exit: $?"
           tail -n 40 ../prepare.log || true
           echo "--- ищу исходники wireguard ---"
