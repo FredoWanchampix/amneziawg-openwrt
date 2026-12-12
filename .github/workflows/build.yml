@@ -32,14 +32,9 @@ jobs:
           cd sdk
           cp -r "$GITHUB_WORKSPACE/amneziawg-tools" package/
           cp -r "$GITHUB_WORKSPACE/kmod-amneziawg" package/
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-          ./scripts/feeds install kmod-wireguard wireguard-tools
           printf '%s\n' \
             'CONFIG_PACKAGE_kmod-amneziawg=m' \
-            'CONFIG_PACKAGE_amneziawg-tools=m' \
-            'CONFIG_PACKAGE_kmod-wireguard=m' \
-            'CONFIG_PACKAGE_wireguard-tools=m' >> .config
+            'CONFIG_PACKAGE_amneziawg-tools=m' >> .config
           make defconfig
           grep -E 'CONFIG_PACKAGE_(kmod-amneziawg|amneziawg-tools)=' .config
 
@@ -67,7 +62,7 @@ jobs:
           find sdk/bin -path '*mt7621*' -name 'kmod-wireguard*' -exec cp {} out/ \; || true
           ls -l out
 
-      - name: Upload artifacts
+      - name: Upload artifacts (always)
         if: always()
         uses: actions/upload-artifact@v4
         with:
