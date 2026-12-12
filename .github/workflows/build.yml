@@ -1,0 +1,55 @@
+name: Build AmneziaWG packages for SNR-CPE-ME2-Lite
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            python3 rsync unzip zlib1g-dev file wget zstd
+
+      - name: Download OpenWrt SDK 25.12.6 (ramips/mt7621, gcc 14.3, musl)
+        run: |
+          wget -q https://downloads.openwrt.org/releases/25.12.6/targets/ramips/mt7621/openwrt-sdk-25.12.6-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+          tar --use-compress-program=unzstd -xf openwrt-sdk-25.12.6-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+          mv openwrt-sdk-25.12.6-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64 sdk
+
+      - name: Install package sources into SDK
+        run: |
+          cd sdk
+          cp -r $GITHUB_WORKSPACE/amneziawg-tools package/
+          cp -r $GITHUB_WORKSPACE/kmod-amneziawg package/
+          cp -r $GITHUB_WORKSPACE/luci-proto-amneziawg package/
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          echo 'CONFIG_PACKAGE_kmod-amneziawg=m' >> .config
+          echo 'CONFIG_PACKAGE_amneziawg-tools=m' >> .config
+          make defconfig
+
+      - name: Build
+        run: |
+          cd sdk
+          make -j$(nproc) package/kmod-amneziawg/compile package/amneziawg-tools/compile 2>&1 | tail -n 200
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          find sdk/bin -name '*.apk' -o -name '*.ipk' | xargs -r -I{} cp {} out/
+          find sdk/bin -name '*.ko' | xargs -r -I{} cp {} out/
+          ls -l out
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: amneziawg-mt7621
+          path: out/*
+          if-no-files-found: error
