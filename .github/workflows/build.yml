@@ -47,6 +47,12 @@ jobs:
         run: |
           set -euo pipefail
           cd sdk
+          make -j"$(nproc)" target/linux/prepare > ../prepare.log 2>&1 || {
+            echo "::error::Подготовка ядра упала";
+            tail -n 80 ../prepare.log;
+            exit 1;
+          }
+          test -d build_dir/target-mipsel_24kc_musl/linux-ramips_mt7621/linux-6.12.112/drivers/net/wireguard && echo "исходники wireguard на месте"
           make -j"$(nproc)" V=s package/kmod-amneziawg/compile package/amneziawg-tools/compile > ../build.log 2>&1 || {
             echo "::error::Сборка упала, см. build.log";
             tail -n 120 ../build.log;
