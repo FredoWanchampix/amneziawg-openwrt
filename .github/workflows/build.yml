@@ -42,21 +42,29 @@ jobs:
         run: |
           set -uo pipefail
           cd sdk
-          echo "--- дерево build_dir до сборки ---"
-          ls build_dir 2>/dev/null || true
-          find build_dir -maxdepth 4 -type d -name 'linux-*' 2>/dev/null || true
-          echo "--- готовлю ядро с подробным логом ---"
+          KDIR=$(find build_dir -maxdepth 4 -type d -name 'linux-6.12.112' | head -1)
+          echo "KERNEL DIR: $KDIR"
+          echo "--- готовлю ядро ---"
           make -j"$(nproc)" package/kernel/linux/prepare V=s > ../prepare.log 2>&1
           echo "prepare exit: $?"
-          tail -n 40 ../prepare.log || true
-          echo "--- ищу исходники wireguard ---"
-          find build_dir -type d -name wireguard 2>/dev/null | head
+          tail -n 20 ../prepare.log || true
+          WGDIR="$KDIR/drivers/net/wireguard"
+          echo "--- wireguard dir: $WGDIR ---"
+          ls "$WGDIR" 2>/dev/null | head || true
+          if ! ls "$WGDIR"/*.c >/dev/null 2>&1; then
+            echo "исходников нет, скачиваю wireguard из официального ядра Linux 6.12.112"
+            wget -q https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.112.tar.xz -O /tmp/linux.tar.xz
+            mkdir -p /tmp/linuxsrc
+            tar -xJf /tmp/linux.tar.xz -C /tmp/linuxsrc linux-6.12.112/drivers/net/wireguard
+            cp -f /tmp/linuxsrc/linux-6.12.112/drivers/net/wireguard/*.c /tmp/linuxsrc/linux-6.12.112/drivers/net/wireguard/*.h "$WGDIR"/
+            cp -rf /tmp/linuxsrc/linux-6.12.112/drivers/net/wireguard/selftest "$WGDIR"/
+          fi
+          ls "$WGDIR"/*.c | head -3
           echo "--- собираю пакеты ---"
           make -j"$(nproc)" V=s package/kmod-amneziawg/compile package/amneziawg-tools/compile > ../build.log 2>&1
           echo "build exit: $?"
           tail -n 60 ../build.log || true
-          # падаем явно, если пакетов AmneziaWG не появилось
-          if ! find bin -name '*amnezia*' | read -r x; then
+          if ! ls bin/*/*/*amnezia* >/dev/null 2>&1; then
             echo "::error::Пакеты AmneziaWG не собраны"
             exit 1
           fi
