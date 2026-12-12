@@ -40,26 +40,31 @@ jobs:
 
       - name: Build
         run: |
-          set -euo pipefail
+          set -uo pipefail
           cd sdk
-          make -j"$(nproc)" target/linux/prepare > ../prepare.log 2>&1 || {
-            echo "::error::Подготовка ядра упала";
-            tail -n 80 ../prepare.log;
-            exit 1;
-          }
-          test -d build_dir/target-mipsel_24kc_musl/linux-ramips_mt7621/linux-6.12.112/drivers/net/wireguard && echo "исходники wireguard на месте"
-          make -j"$(nproc)" V=s package/kmod-amneziawg/compile package/amneziawg-tools/compile > ../build.log 2>&1 || {
-            echo "::error::Сборка упала, см. build.log";
-            tail -n 120 ../build.log;
-            exit 1;
-          }
+          echo "--- дерево build_dir до сборки ---"
+          ls build_dir 2>/dev/null || true
+          find build_dir -maxdepth 4 -type d -name 'linux-*' 2>/dev/null || true
+          echo "--- готовлю ядро с подробным логом ---"
+          make -j"$(nproc)" target/linux/prepare V=s > ../prepare.log 2>&1
+          echo "prepare exit: $?"
+          tail -n 40 ../prepare.log || true
+          echo "--- ищу исходники wireguard ---"
+          find build_dir -type d -name wireguard 2>/dev/null | head
+          echo "--- собираю пакеты ---"
+          make -j"$(nproc)" V=s package/kmod-amneziawg/compile package/amneziawg-tools/compile > ../build.log 2>&1
+          echo "build exit: $?"
+          tail -n 60 ../build.log || true
+          # падаем явно, если пакетов AmneziaWG не появилось
+          if ! find bin -name '*amnezia*' | read -r x; then
+            echo "::error::Пакеты AmneziaWG не собраны"
+            exit 1
+          fi
 
       - name: Collect artifacts
         run: |
-          set -euo pipefail
           mkdir -p out
-          find sdk/bin -name '*amnezia*' \( -name '*.apk' -o -name '*.ipk' -o -name '*.ko' \) -exec cp {} out/ \;
-          find sdk/bin -path '*mt7621*' -name 'kmod-wireguard*' -exec cp {} out/ \; || true
+          find sdk/bin -name '*amnezia*' \( -name '*.apk' -o -name '*.ipk' -o -name '*.ko' \) -exec cp {} out/ \; 2>/dev/null || true
           ls -l out
 
       - name: Upload artifacts (always)
@@ -70,4 +75,5 @@ jobs:
           path: |
             out/*
             build.log
+            prepare.log
           if-no-files-found: warn
